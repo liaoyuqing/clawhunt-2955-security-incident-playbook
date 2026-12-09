@@ -50,14 +50,17 @@ python scripts/run_impact_assessment.py \
 
 期望：`total_affected_records=137`、`affected_enterprises=4`（虚构企业 5 家，其中 1 家未被波及）。
 
-### 3.2 跑测试
+### 3.2 跑测试（三种跑法）
 
 ```bash
-python -m pytest -q
+python -m pytest -q                 # 裸跑：无任何环境变量，AC3 用例自动跳过
+export PG16_URL='<PostgreSQL 连接串由环境注入>'
+python -m pytest -q                 # 全量：AC3 在 PG16 虚构库上真跑
+python scripts/check_impact_offline.py   # 离线复核 AC3 计数，不依赖数据库
 ```
 
-期望 `11 passed`；AC3 需要 `PG16_URL`（测试会重建 `ir2955` 虚构数据），其余用例不依赖数据库。
-当前实测：`11 passed`，原文见 `evidence/pytest.log`。
+实测：裸跑 `9 passed, 2 skipped`（EXIT=0）；带库 `11 passed`；离线复核末行 `RESULT: PASS`。
+原文见 `evidence/pytest.log`；AC3 的两个用例只在 `PG16_URL` 存在时执行。
 
 ### 3.3 JWT 密钥轮换演练
 
