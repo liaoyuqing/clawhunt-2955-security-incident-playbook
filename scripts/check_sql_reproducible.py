@@ -2,7 +2,7 @@
 
 检查项：
 1. sql/impact_assessment.sql 的 -- @query: 段齐全（scope/per_table/summary/orgs/sources/deleted_in_scope）；
-2. 模板里的所有 %(name)s 占位符，与 scripts/run_impact_assessment.py 传入的参数字典键完全一致；
+2. 每段查询的 %(name)s 占位符与 executor 的 QUERY_PARAMS 声明逐段精确相等（多传/少传都 fail），并有负例证明检查有效；
 3. 汇总类查询每个分支都带 deleted_at 过滤（IS NULL 计数、IS NOT NULL 统计软删除）；
 4. 引用关系走 export_record 明细表，不再使用 record_ids 数组；
 5. orgs 查询含 string_agg 聚合；
@@ -22,6 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts.run_impact_assessment import QUERY_PARAMS, validate_param_binding  # noqa: E402
+
 TEMPLATE = ROOT / "sql" / "impact_assessment.sql"
 EXECUTOR = ROOT / "scripts" / "run_impact_assessment.py"
 SCHEMA_FILE = ROOT / "sql" / "schema.sql"
@@ -49,14 +51,15 @@ def main() -> int:
     check("sections_present", all(name in sections for name in REQUIRED),
           "sections=" + ",".join(sorted(sections)))
 
-    placeholders = set(re.findall(r"%\(([A-Za-z_][A-Za-z0-9_]*)\)s", sql))
-    params_match = re.search(r"params\s*=\s*\{([^}]*)\}", executor)
-    executor_keys = set(re.findall(r"\"([A-Za-z_][A-Za-z0-9_]*)\"\s*:", params_match.group(1))) if params_match else set()
-    check("placeholders_match_executor", placeholders == executor_keys == {"start", "end"},
-          f"sql={sorted(placeholders)} executor={sorted(executor_keys)}")
+    problems = validate_param_binding(sections)
+    check("param_binding", not problems and set(sections) == set(QUERY_PARAMS),
+          f"query={len(QUERY_PARAMS)} problems={problems}")
+    negative = validate_param_binding(sections, {**QUERY_PARAMS, "per_table": ("unused_key",)})
+    check("param_binding_negative", bool(negative),
+          "extra key rejected: " + (negative[0] if negative else "NO_PROBLEM"))
 
-    dict_call = re.search(r"cur\.execute\(queries\[\"summary\"\],\s*params\)", executor)
-    check("executor_passes_dict", bool(dict_call), "dict params passed to psycopg3 pyformat")
+    dict_call = re.search(r'cur\.execute\(queries\["summary"\], params\["summary"\]\)', executor)
+    check("executor_passes_dict", bool(dict_call), "per-query dict passed to psycopg3 pyformat")
 
     for name in ("per_table", "summary", "orgs"):
         body = sections.get(name, "")

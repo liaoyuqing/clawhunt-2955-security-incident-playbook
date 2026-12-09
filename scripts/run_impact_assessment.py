@@ -45,21 +45,34 @@ def load_queries(path: str | Path = TEMPLATE) -> dict[str, str]:
         raise ValueError("template missing queries: " + ", ".join(sorted(missing)))
     return queries
 
+QUERY_PARAMS: dict[str, tuple[str, ...]] = {
+    "scope": ("start", "end"),
+    "per_table": (),
+    "summary": (),
+    "orgs": (),
+    "sources": ("start", "end"),
+    "deleted_in_scope": (),
+}
+
 
 def evaluate(conn: psycopg.Connection, start: str, end: str, schema: str = fixtures.SCHEMA,
              template: str | Path = TEMPLATE) -> dict:
     validate_schema(schema)
     queries = load_queries(template)
-    params = {"start": start, "end": end}
+    problems = validate_param_binding(queries)
+    if problems:
+        raise ValueError("parameter binding mismatch: " + "; ".join(problems))
+    values = {"start": start, "end": end}
+    params = {name: {key: values[key] for key in keys} for name, keys in QUERY_PARAMS.items()}
     with conn.transaction():
         conn.execute(sql.SQL("SET LOCAL search_path TO {}, public").format(sql.Identifier(schema)))
         with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(queries["scope"], params)
-            per_table = cur.execute(queries["per_table"]).fetchall()
-            summary = cur.execute(queries["summary"], params).fetchone()
-            orgs = cur.execute(queries["orgs"], params).fetchall()
-            sources = cur.execute(queries["sources"], params).fetchall()
-            deleted = cur.execute(queries["deleted_in_scope"], params).fetchone()
+            cur.execute(queries["scope"], params["scope"])
+            per_table = cur.execute(queries["per_table"], params["per_table"]).fetchall()
+            summary = cur.execute(queries["summary"], params["summary"]).fetchone()
+            orgs = cur.execute(queries["orgs"], params["orgs"]).fetchall()
+            sources = cur.execute(queries["sources"], params["sources"]).fetchall()
+            deleted = cur.execute(queries["deleted_in_scope"], params["deleted_in_scope"]).fetchone()
     return {
         "schema": schema,
         "window": {"start": start, "end": end},
@@ -100,6 +113,20 @@ def validate_schema(schema: str) -> str:
         )
         raise SystemExit(2)
     return schema
+
+
+def validate_param_binding(queries: dict[str, str],
+                           binding: dict[str, tuple[str, ...]] = QUERY_PARAMS) -> list[str]:
+    """逐段比对 SQL 占位符与 QUERY_PARAMS 声明；多传、少传、错配都返回问题清单。"""
+    problems: list[str] = []
+    if set(queries) != set(binding):
+        problems.append("query set mismatch: " + str(sorted(set(queries) ^ set(binding))))
+    for name, body in queries.items():
+        declared = set(binding.get(name, ()))
+        used = set(re.findall(r"%\(([a-z_][a-z0-9_]*)\)s", body))
+        if declared != used:
+            problems.append(name + ": declared=" + str(sorted(declared)) + " used=" + str(sorted(used)))
+    return problems
 
 
 def format_report(result: dict) -> str:

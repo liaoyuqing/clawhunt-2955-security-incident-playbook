@@ -1,7 +1,7 @@
-PASS step=1-issue-old kid=k-20261209153102-01
-PASS step=2-rotate active=k-20261209153102-02 verify_only=k-20261209153102-01 grace=600
+PASS step=1-issue-old kid=k-20261209154906-01
+PASS step=2-rotate active=k-20261209154906-02 verify_only=k-20261209154906-01 grace=600
 PASS step=3-old-within-grace status=200 sub=u-analyst-01
-PASS step=4-retire-old retired=k-20261209153102-01
+PASS step=4-retire-old retired=k-20261209154906-01
 PASS step=5-old-after-retire status=401 code=token_signing_key_retired
 PASS step=6-new-after-retire status=200 sub=u-manager-01
 PASS step=7-tampered-token status=401 code=token_invalid

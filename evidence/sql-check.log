@@ -1,6 +1,7 @@
 PASS sections_present sections=deleted_in_scope,orgs,per_table,scope,sources,summary
-PASS placeholders_match_executor sql=['end', 'start'] executor=['end', 'start']
-PASS executor_passes_dict dict params passed to psycopg3 pyformat
+PASS param_binding query=6 problems=[]
+PASS param_binding_negative extra key rejected: per_table: declared=['unused_key'] used=[]
+PASS executor_passes_dict per-query dict passed to psycopg3 pyformat
 PASS per_table_filters_deleted deleted_at IS NULL branches=4
 PASS summary_filters_deleted deleted_at IS NULL branches=4
 PASS orgs_filters_deleted deleted_at IS NULL branches=4
@@ -13,5 +14,5 @@ PASS no_hardcoded_hash files=2 hits=[]
 PASS schema_identifier_guard whitelist + Identifier, no f-string search_path
 PASS live_total total=135
 PASS live_enterprises enterprises=4
-checks=15 failed=0
-RESULT: PASS checks=15
+checks=16 failed=0
+RESULT: PASS checks=16

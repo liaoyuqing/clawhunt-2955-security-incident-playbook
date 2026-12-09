@@ -14,15 +14,15 @@
 | `docs/impact-assessment.md` | 影响评估 SQL 模板的参数、口径与运行方法 |
 | `docs/evidence-record-template.md` | 取证要求与取证记录表字段说明 |
 | `docs/jwt-rotation-drill.md` | JWT 轮换演练方案与结果 |
-| `templates/evidence-record.csv` | 取证记录表模板（含一行真实哈希示例） |
+| `templates/evidence-record.csv` | 取证记录表模板（哈希列只放 `<sha256>` 占位符） |
 | `templates/incident-notification.md` | 事件通报模板（内部首报 / 对外口径） |
-| `sql/schema.sql` | 虚构测试库表结构，可独立在 PG16 空库执行（org、四张业务表统一 `deleted_at` 软删除、`export_job` + `export_record`、`audit_log`） |
+| `sql/schema.sql` | 8 张表的完整 DDL，可独立在 PG16 空库执行（org、四张既有业务表统一 `deleted_at` 软删除、`export_job` + `export_record`、`audit_log`） |
 | `sql/impact_assessment.sql` | 影响评估 SQL 模板（参数化，6 条查询：范围、分表、汇总、企业、来源、软删除） |
 | `app/` | 演练用 FastAPI 服务：JWT 签发与校验、密钥环轮换 |
 | `scripts/seed_incident_fixtures.py` | 造虚构数据（5 家虚拟会员企业） |
-| `scripts/run_impact_assessment.py` | 执行 SQL 模板并输出受影响记录数与企业数（psycopg3 pyformat，字典参数） |
+| `scripts/run_impact_assessment.py` | 执行 SQL 模板并输出受影响记录数与企业数（psycopg3 pyformat，逐段字典参数） |
 | `scripts/check_impact_offline.py` | 离线复核计数（不需要数据库） |
-| `scripts/check_sql_reproducible.py` | SQL 可复现性自检（15 项）：占位符与字典一致、每段软删除过滤、DDL 完整性、模板无真实哈希、schema 白名单 + `Identifier` |
+| `scripts/check_sql_reproducible.py` | SQL 可复现性自检（16 项）：逐段参数绑定（含负例）、软删除过滤、DDL 完整性、模板无真实哈希、schema 白名单 + `Identifier` |
 | `scripts/jwt_rotation_drill.py` | JWT 密钥轮换演练（改状态、断言 401/200） |
 | `scripts/jwt_rotation_offline.py` | 同上的纯标准库离线版（hmac + base64url，无 FastAPI / 无数据库 / 无网络） |
 | `tests/` | pytest：每条验收标准至少一条断言，用例名带 AC 编号 |
@@ -64,7 +64,7 @@ python scripts/check_impact_offline.py   # 离线复核 AC3 计数，不依赖�
 python scripts/check_sql_reproducible.py # 静态校验 SQL 占位符与软删除过滤
 ```
 
-实测：裸跑 `13 passed, 2 skipped`（EXIT=0）；带库 `15 passed`；离线复核 `RESULT: PASS`、SQL 自检 `checks=15`。
+实测：裸跑 `14 passed, 2 skipped`（EXIT=0）；带库 `16 passed`；离线复核 `RESULT: PASS`、SQL 自检 `checks=16`。
 原文见 `evidence/pytest.log`；AC3 的数据库用例只在 `PG16_URL` 存在时执行，注入串用例与结构用例裸跑也执行。
 
 ### 3.3 JWT 密钥轮换演练
@@ -93,7 +93,7 @@ uvicorn app.main:app --port 8000
 | --- | --- | --- |
 | AC1 | 5 个场景各有 8 个必备段落，定级只取 P0/P1，取证段禁止删改并要哈希 | `test_ac1_*`（3 条） |
 | AC2 | 4 类密钥各有轮换步骤与验证方法，验证方法含可执行命令 | `test_ac2_*`（2 条） |
-| AC3 | SQL 模板在 PG16 虚构库输出 135 条记录、4 家企业；四表软删除 6 条被排除、重复导出不重复计数、`export_record` 结构与模板一致；非法 schema 在连库前被拒 | `test_ac3_*`（4 条） |
+| AC3 | SQL 模板在 PG16 虚构库输出 135 条记录、4 家企业；四表软删除 6 条被排除、重复导出不重复计数、`export_record` 结构与模板一致；每段参数绑定精确；非法 schema 在连库前被拒 | `test_ac3_*`（5 条） |
 | AC4 | 文档禁止删除/改写日志、要求记录哈希；真实文件哈希可复算，篡改后哈希改变；模板只含占位符 | `test_ac4_*`（3 条） |
 | AC5 | 旧密钥停用后旧令牌 401，新令牌 200；伪造令牌与未知 kid 一律 401；离线脚本同结论 | `test_ac5_*`（3 条） |
 

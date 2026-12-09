@@ -103,3 +103,15 @@ def test_ac3_rejects_unsafe_schema_before_any_sql():
     with pytest.raises(SystemExit) as exc:
         evaluate(None, fixtures.INCIDENT_START, fixtures.INCIDENT_END, schema="x; DROP TABLE y")
     assert exc.value.code == 2
+
+
+def test_ac3_param_binding_is_exact_per_query():
+    """每段只拿自己声明的键；多传一个键时校验必须报错。"""
+    from scripts.run_impact_assessment import QUERY_PARAMS, load_queries, validate_param_binding
+
+    queries = load_queries()
+    assert validate_param_binding(queries) == []
+    assert set(QUERY_PARAMS) == set(queries)
+    over_bound = {**QUERY_PARAMS, "per_table": ("unused_key",)}
+    problems = validate_param_binding(queries, over_bound)
+    assert problems, "extra parameter key must fail the binding check"
