@@ -1,0 +1,14 @@
+[2026-12-09T16:33:22Z] step=0-mode mode=compromised grace=0s
+[2026-12-09T16:33:22Z] step=1-bootstrap kid=k-drill-2026-11-a status=active secret=redacted
+[2026-12-09T16:33:22Z] step=2-issue-old PASS status=200 kid=k-drill-2026-11-a
+[2026-12-09T16:33:22Z] step=2-issue-old PASS token signed by old kid
+[2026-12-09T16:33:22Z] step=3-old-before-rotate PASS status=200
+[2026-12-09T16:33:23Z] step=4-rotate new_active=k-20261209163322-72e1 old=k-drill-2026-11-a status=verify_only grace=0s
+[2026-12-09T16:33:23Z] step=5-retire-immediately retired=k-drill-2026-11-a grace=0
+[2026-12-09T16:33:23Z] step=6-issue-new PASS status=200 kid=k-20261209163322-72e1
+[2026-12-09T16:33:23Z] step=6-issue-new PASS status=200
+[2026-12-09T16:33:23Z] step=8-old-after-retire PASS status=401 code=token_signing_key_retired
+[2026-12-09T16:33:23Z] step=8-old-after-retire PASS rejection code is token_signing_key_retired
+[2026-12-09T16:33:23Z] step=9-new-after-retire PASS status=200
+[2026-12-09T16:33:23Z] step=mode-summary mode=compromised grace=0 old_token_status=401 old_after_retire=401 new_token_status=200
+RESULT: PASS

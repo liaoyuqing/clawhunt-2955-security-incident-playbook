@@ -1,0 +1,3 @@
+per_table member_profile=60 member_contact=54 lead=21 resource_demand=0
+total_affected_records=135 affected_enterprises=4 deleted_rows_in_scope=6 referenced_records=161 sources=5
+RESULT: PASS total=135 enterprises=4

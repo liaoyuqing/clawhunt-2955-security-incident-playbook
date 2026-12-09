@@ -12,7 +12,9 @@ PASS orgs_string_agg orgs rolls table names up with string_agg
 PASS ddl_completeness tables=8 refs=7 missing=[]
 PASS no_hardcoded_hash files=2 hits=[]
 PASS schema_identifier_guard whitelist + Identifier, no f-string search_path
+PASS offline_reference_matches_evidence total=135 enterprises=4 problems=[]
 PASS live_total total=135
 PASS live_enterprises enterprises=4
-checks=16 failed=0
-RESULT: PASS checks=16
+PASS live_matches_offline_reference live_total=135 problems=[]
+checks=18 failed=0
+RESULT: PASS checks=18 mode=pg

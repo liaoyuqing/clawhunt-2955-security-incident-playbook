@@ -73,8 +73,22 @@ RESULT: OK
 
 - `tests/test_ac3_impact_sql.py`：在测试库上重建数据、执行模板，并与独立重算（按 `export_record` 明细 + 软删除过滤）交叉核对；另有一条结构一致性用例，断言模板不再出现 `record_ids`、四张表都参与软删除过滤。
 - `scripts/check_impact_offline.py`：不连数据库，读取 `evidence/impact-counts.json` 复核总数、分表、企业回卷、软删除与重复导出口径。
-- `scripts/check_sql_reproducible.py`（16 项）：逐段比对占位符与 `QUERY_PARAMS` 声明（含「多传一个键必须失败」负例）、软删除过滤、
+- `scripts/reference_impact.py`：纯标准库参考实现，读冻结夹具 `fixtures/incident_fixtures.json`（由
+  `scripts/export_fixtures.py` 从 `scripts/fixtures.py` 生成，测试断言可重复生成），用 Python 重算
+  135/4/6/161 并与 `evidence/impact-counts.json` 逐字段比对，末行 `RESULT: PASS total=135 enterprises=4`。
+- `scripts/check_sql_reproducible.py`（离线 15 项 / 连库 18 项）：逐段比对占位符与 `QUERY_PARAMS` 声明（含「多传一个键必须失败」负例）、软删除过滤、
   DDL 完整性（模板引用的表都在 `schema.sql` 里有建表语句）、模板无真实 SHA-256、schema 白名单 + `Identifier`；
-  设置 `PG16_URL` 时追加真实查询，输出 `RESULT: PASS checks=16`，其中 `PASS param_binding query=6`。
+  无 `PG16_URL` 时用参考实现与 evidence 对拍，输出 `RESULT: PASS checks=15 mode=offline`；
+  有 `PG16_URL` 时再连真库三方对拍，输出 `RESULT: PASS checks=18 mode=pg`，其中 `PASS param_binding query=6`。
+
+## 6. 三种复现档位（谁需要什么）
+
+| 档位 | 前置条件 | 命令 | 能复现什么 |
+| --- | --- | --- | --- |
+| ① 纯离线 | 无 PG、无网络，只装 Python | `python scripts/check_impact_offline.py` 与 `python scripts/reference_impact.py` | 135 条 / 4 家、分表 60/54/21/0、软删 6、161 引用去重；两套独立离线实现互证 |
+| ② 有 PG16 | 可连 PostgreSQL 16 | `PG16_URL=... python -m pytest -q` 与 `PG16_URL=... python scripts/check_sql_reproducible.py` | 模板在真库执行、DDL 可建、参数绑定与软删除口径、SQL 结果与离线参考三方一致 |
+| ③ 文档级 | 不跑命令 | 读 `evidence/impact-sql-output.log`、`evidence/reference-impact.log` 与本文表格 | 核对数字与口径出处 |
+
+离线能证明「计数口径与 evidence 一致」，不能证明「SQL 在 PostgreSQL 上可执行」；后者只有档位 ② 能证明。
 
 数字变化说明要么虚构数据变了、要么模板口径被改动，两者都需要在交付说明里写清。

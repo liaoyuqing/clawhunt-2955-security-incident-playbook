@@ -20,11 +20,14 @@
 | `sql/impact_assessment.sql` | 影响评估 SQL 模板（参数化，6 条查询：范围、分表、汇总、企业、来源、软删除） |
 | `app/` | 演练用 FastAPI 服务：JWT 签发与校验、密钥环轮换 |
 | `scripts/seed_incident_fixtures.py` | 造虚构数据（5 家虚拟会员企业） |
+| `scripts/export_fixtures.py` | 把虚构数据导出为冻结夹具 `fixtures/incident_fixtures.json` |
+| `scripts/reference_impact.py` | 纯标准库参考实现：从冻结夹具重算 135/4/6/161，不连数据库 |
 | `scripts/run_impact_assessment.py` | 执行 SQL 模板并输出受影响记录数与企业数（psycopg3 pyformat，逐段字典参数） |
 | `scripts/check_impact_offline.py` | 离线复核计数（不需要数据库） |
-| `scripts/check_sql_reproducible.py` | SQL 可复现性自检（16 项）：逐段参数绑定（含负例）、软删除过滤、DDL 完整性、模板无真实哈希、schema 白名单 + `Identifier` |
-| `scripts/jwt_rotation_drill.py` | JWT 密钥轮换演练（改状态、断言 401/200） |
-| `scripts/jwt_rotation_offline.py` | 同上的纯标准库离线版（hmac + base64url，无 FastAPI / 无数据库 / 无网络） |
+| `scripts/check_sql_reproducible.py` | SQL 可复现性自检：离线 15 项 / 连库 18 项，含参数绑定负例、离线参考对拍、DDL 完整性、模板无真实哈希、schema 白名单 |
+| `fixtures/incident_fixtures.json` | 冻结夹具（由 `scripts/fixtures.py` 生成，可重复生成，测试校验无漂移） |
+| `scripts/jwt_rotation_drill.py` | JWT 轮换演练，`--mode planned`（宽限 600 秒）/ `--mode compromised`（宽限 0 秒） |
+| `scripts/jwt_rotation_offline.py` | 同上的纯标准库离线版（hmac + base64url，无 FastAPI / 无数据库 / 无网络），同样支持两种模式 |
 | `tests/` | pytest：每条验收标准至少一条断言，用例名带 AC 编号 |
 | `evidence/` | 真实运行输出（测试日志、SQL 输出、哈希示例、演练日志） |
 
@@ -64,17 +67,21 @@ python scripts/check_impact_offline.py   # 离线复核 AC3 计数，不依赖�
 python scripts/check_sql_reproducible.py # 静态校验 SQL 占位符与软删除过滤
 ```
 
-实测：裸跑 `14 passed, 2 skipped`（EXIT=0）；带库 `16 passed`；离线复核 `RESULT: PASS`、SQL 自检 `checks=16`。
+实测：裸跑 `18 passed, 2 skipped`（EXIT=0）；带库 `20 passed`；离线复核 `RESULT: PASS`、
+参考实现对拍 `RESULT: PASS total=135 enterprises=4`、SQL 自检 `checks=15 mode=offline`（带库 `checks=18 mode=pg`）。
 原文见 `evidence/pytest.log`；AC3 的数据库用例只在 `PG16_URL` 存在时执行，注入串用例与结构用例裸跑也执行。
 
 ### 3.3 JWT 密钥轮换演练
 
 ```bash
 python scripts/jwt_rotation_drill.py --log-out evidence/jwt-drill.log
+python scripts/jwt_rotation_drill.py --mode compromised --log-out evidence/jwt-drill-compromised.log
 python scripts/jwt_rotation_offline.py   # 纯标准库离线版，末行 RESULT: PASS checks=7
+python scripts/jwt_rotation_offline.py --mode compromised   # 末行 RESULT: PASS checks=6
 ```
 
-期望最后输出 `RESULT: PASS`，日志含「旧令牌 401 / 新令牌 200」的两行断言；离线版无需安装依赖即可复跑。
+期望最后输出 `RESULT: PASS`；`planned` 日志含 `old_token_status=200`，`compromised` 含
+`grace=0 old_token_status=401`，两者都含旧令牌停用后 401、新令牌 200 的断言；离线版无需安装依赖即可复跑。
 
 ### 3.4 启动演示服务
 
@@ -93,9 +100,9 @@ uvicorn app.main:app --port 8000
 | --- | --- | --- |
 | AC1 | 5 个场景各有 8 个必备段落，定级只取 P0/P1，取证段禁止删改并要哈希 | `test_ac1_*`（3 条） |
 | AC2 | 4 类密钥各有轮换步骤与验证方法，验证方法含可执行命令 | `test_ac2_*`（2 条） |
-| AC3 | SQL 模板在 PG16 虚构库输出 135 条记录、4 家企业；四表软删除 6 条被排除、重复导出不重复计数、`export_record` 结构与模板一致；每段参数绑定精确；非法 schema 在连库前被拒 | `test_ac3_*`（5 条） |
+| AC3 | SQL 模板在 PG16 虚构库输出 135 条记录、4 家企业；离线参考实现与 evidence 逐字段一致；四表软删除 6 条被排除、重复导出不重复计数；每段参数绑定精确；非法 schema 在连库前被拒 | `test_ac3_*`（7 条） |
 | AC4 | 文档禁止删除/改写日志、要求记录哈希；真实文件哈希可复算，篡改后哈希改变；模板只含占位符 | `test_ac4_*`（3 条） |
-| AC5 | 旧密钥停用后旧令牌 401，新令牌 200；伪造令牌与未知 kid 一律 401；离线脚本同结论 | `test_ac5_*`（3 条） |
+| AC5 | 旧密钥停用后旧令牌 401，新令牌 200；`compromised` 模式宽限 0 秒、旧令牌立即 401；伪造令牌与未知 kid 一律 401；离线脚本同结论 | `test_ac5_*`（5 条） |
 
 ## 5. 安全与数据说明
 
@@ -109,5 +116,7 @@ uvicorn app.main:app --port 8000
 `evidence/pytest.log`（测试原文）、`evidence/impact-sql-output.log`（SQL 输出原文）、
 `evidence/impact-counts.json`（机读计数）、`evidence/jwt-drill.log`（轮换演练）、
 `evidence/pytest-bare.log`（无库裸跑）、`evidence/jwt-rotation-offline.log`（离线轮换）、
-`evidence/sql-check.log`（SQL 自检 15 项）、`evidence/evidence-hash-example.log`（真实 SHA-256 输出）、
+`evidence/reference-impact.log`（离线参考实现输出）、`evidence/sql-check.log`（SQL 自检 18 项，连库）、
+`evidence/sql-check-offline.log`（SQL 自检 15 项，离线）、`evidence/jwt-drill-compromised.log`、
+`evidence/jwt-rotation-offline-compromised.log`、`evidence/evidence-hash-example.log`（真实 SHA-256 输出）、
 `evidence/samples/audit-access-sample.log`（被取证的虚构审计日志）。

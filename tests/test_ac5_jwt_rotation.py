@@ -89,3 +89,36 @@ def test_ac5_offline_drill_uses_stdlib_only():
     assert lines[-1] == "RESULT: PASS checks=7"
     assert any("status=401 code=token_signing_key_retired" in line for line in lines)
     assert any("status=200 sub=u-manager-01" in line for line in lines)
+
+
+def test_ac5_compromised_mode_retires_immediately(tmp_path):
+    """P0 密钥泄露：轮换后立即 retire（grace=0），旧令牌下一次请求即 401。"""
+    keyring_path = tmp_path / "keyring.json"
+    KeyRing.bootstrap(keyring_path, kid="k-old-2026-11")
+    app = create_app(keyring_path)
+    ring = app.state.keyring
+    client = TestClient(app)
+
+    old_token = login(client)["access_token"]
+    assert client.get("/api/members", headers=auth(old_token)).status_code == 200
+
+    ring.rotate(grace_seconds=0)
+    ring.retire_verify_only()
+
+    old_after = client.get("/api/members", headers=auth(old_token))
+    assert old_after.status_code == 401
+    assert old_after.json()["detail"] == "token_signing_key_retired"
+    new_token = login(client)["access_token"]
+    assert client.get("/api/members", headers=auth(new_token)).status_code == 200
+
+
+def test_ac5_offline_compromised_mode_reports_zero_grace():
+    from tests.helpers import ROOT
+
+    script = ROOT / "scripts" / "jwt_rotation_offline.py"
+    proc = subprocess.run([sys.executable, str(script), "--mode", "compromised"], cwd=str(ROOT),
+                          capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
+    assert lines[-1] == "RESULT: PASS checks=6"
+    assert any("mode=compromised grace=0 old_token_status=401" in line for line in lines)

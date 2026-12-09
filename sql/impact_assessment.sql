@@ -16,28 +16,6 @@ WHERE j.detected_suspicious
   AND j.exported_at >= %(start)s::timestamptz
   AND j.exported_at <  %(end)s::timestamptz;
 
--- @query: per_table
-SELECT 'member_profile' AS table_name, count(*) AS affected_records
-FROM member_profile t
-JOIN ir_scope s ON s.table_name = 'member_profile' AND s.record_id = t.id
-WHERE t.deleted_at IS NULL
-UNION ALL
-SELECT 'member_contact', count(*)
-FROM member_contact t
-JOIN ir_scope s ON s.table_name = 'member_contact' AND s.record_id = t.id
-WHERE t.deleted_at IS NULL
-UNION ALL
-SELECT 'lead', count(*)
-FROM lead t
-JOIN ir_scope s ON s.table_name = 'lead' AND s.record_id = t.id
-WHERE t.deleted_at IS NULL
-UNION ALL
-SELECT 'resource_demand', count(*)
-FROM resource_demand t
-JOIN ir_scope s ON s.table_name = 'resource_demand' AND s.record_id = t.id
-WHERE t.deleted_at IS NULL
-ORDER BY affected_records DESC, table_name;
-
 -- @query: summary
 WITH counted AS (
     SELECT t.org_id
@@ -63,6 +41,28 @@ WITH counted AS (
 SELECT count(*)::bigint AS total_affected_records,
        count(DISTINCT org_id)::bigint AS affected_enterprises
 FROM counted;
+
+-- @query: per_table
+SELECT 'member_profile' AS table_name, count(*) AS affected_records
+FROM member_profile t
+JOIN ir_scope s ON s.table_name = 'member_profile' AND s.record_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'member_contact', count(*)
+FROM member_contact t
+JOIN ir_scope s ON s.table_name = 'member_contact' AND s.record_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'lead', count(*)
+FROM lead t
+JOIN ir_scope s ON s.table_name = 'lead' AND s.record_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'resource_demand', count(*)
+FROM resource_demand t
+JOIN ir_scope s ON s.table_name = 'resource_demand' AND s.record_id = t.id
+WHERE t.deleted_at IS NULL
+ORDER BY affected_records DESC, table_name;
 
 -- @query: orgs
 WITH counted AS (

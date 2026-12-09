@@ -1,6 +1,8 @@
 """AC3：影响评估 SQL 模板在虚构数据测试库上输出记录数与企业数。"""
 import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import psycopg
@@ -115,3 +117,36 @@ def test_ac3_param_binding_is_exact_per_query():
     over_bound = {**QUERY_PARAMS, "per_table": ("unused_key",)}
     problems = validate_param_binding(queries, over_bound)
     assert problems, "extra parameter key must fail the binding check"
+
+
+def test_ac3_offline_reference_matches_evidence_without_database():
+    """不连 PG 也能判对错：冻结夹具纯 Python 重算，与 evidence 计数逐字段一致。"""
+    import json
+
+    from scripts.reference_impact import compare, compute, load
+    from scripts.export_fixtures import build_payload, dump
+
+    reference = compute(load())
+    frozen = (ROOT / "fixtures" / "incident_fixtures.json").read_text(encoding="utf-8")
+    assert dump(build_payload()) == frozen, "frozen fixture drifted from scripts/fixtures.py"
+    counts = json.loads((ROOT / "evidence" / "impact-counts.json").read_text(encoding="utf-8"))
+    assert compare(reference, counts) == []
+    assert reference["total_affected_records"] == fixtures.EXPECTED_TOTAL
+    assert reference["affected_enterprises"] == fixtures.EXPECTED_ENTERPRISES
+    assert reference["per_table"] == fixtures.EXPECTED_PER_TABLE
+    assert reference["deleted_rows_in_scope"] == fixtures.EXPECTED_DELETED_IN_SCOPE
+
+    env = {key: value for key, value in os.environ.items() if key != "PG16_URL"}
+    proc = subprocess.run([sys.executable, "scripts/reference_impact.py"], cwd=str(ROOT),
+                          env=env, capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.splitlines()[-1] == "RESULT: PASS total=135 enterprises=4"
+
+
+def test_ac3_sql_checker_has_offline_mode():
+    """无 PG16_URL 时自检必须走离线分支，不与数据库绑定。"""
+    env = {key: value for key, value in os.environ.items() if key != "PG16_URL"}
+    proc = subprocess.run([sys.executable, "scripts/check_sql_reproducible.py"], cwd=str(ROOT),
+                          env=env, capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.stdout.splitlines()[-1] == "RESULT: PASS checks=15 mode=offline"

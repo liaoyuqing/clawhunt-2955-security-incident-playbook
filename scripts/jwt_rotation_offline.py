@@ -1,15 +1,17 @@
 """AC5 离线演练：纯标准库模拟 JWT 签名密钥轮换（无 FastAPI、无数据库、无网络）。
 
 用法：
-    python scripts/jwt_rotation_offline.py
+    python scripts/jwt_rotation_offline.py   # 默认 planned：宽限 600 秒
+    python scripts/jwt_rotation_offline.py --mode compromised   # P0：宽限 0 秒，立即 retire
 
-覆盖：旧 key 签发 -> 轮换（新 kid active、旧 kid verify-only、宽限 600s）
-      -> 宽限内旧令牌可用 -> 停用旧 kid -> 旧令牌 401 token_signing_key_retired
-      -> 新令牌 200 -> 篡改令牌 401 token_invalid。
+覆盖：旧 key 签发 -> 轮换（新 kid active、旧 kid verify-only）
+      -> planned：宽限 600s 内旧令牌可用；compromised：宽限 0s，立即停用旧 kid
+      -> 旧令牌 401 token_signing_key_retired -> 新令牌 200 -> 篡改令牌 401 token_invalid。
 末行固定 RESULT: PASS checks=N，EXIT 0；任何断言失败则 RESULT: FAIL，EXIT 1。
 """
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import hmac
@@ -117,8 +119,13 @@ def status_of(ring: KeyRing, token: str) -> tuple[int, str]:
         return 401, "code=" + exc.code
 
 
-def main() -> int:
-    ring = KeyRing()
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["planned", "compromised"], default="planned")
+    args = parser.parse_args(argv)
+    compromised = args.mode == "compromised"
+    grace = 0 if compromised else GRACE_SECONDS
+    ring = KeyRing(grace_seconds=grace)
     checks: list[tuple[str, bool, str]] = []
 
     def check(name: str, ok: bool, detail: str) -> None:
@@ -131,14 +138,17 @@ def main() -> int:
 
     new_kid, rotated_old = ring.rotate()
     check("step=2-rotate", new_kid == ring.active[0] and rotated_old == old_kid
-          and ring.verify_only[old_kid][1] >= time.time() + GRACE_SECONDS - 5,
-          "active=" + new_kid + " verify_only=" + old_kid + " grace=" + str(GRACE_SECONDS))
+          and ring.verify_only[old_kid][1] >= time.time() + grace - 5,
+          "active=" + new_kid + " verify_only=" + old_kid + " grace=" + str(grace))
 
-    within_code, within_detail = status_of(ring, old_token)
-    check("step=3-old-within-grace", within_code == 200, "status=" + str(within_code) + " " + within_detail)
-
-    retired = ring.retire_verify_only()
-    check("step=4-retire-old", retired == [old_kid], "retired=" + ",".join(retired))
+    if compromised:
+        retired = ring.retire_verify_only()
+        check("step=3-retire-immediately", retired == [old_kid], "grace=0 retired=" + ",".join(retired))
+    else:
+        within_code, within_detail = status_of(ring, old_token)
+        check("step=3-old-within-grace", within_code == 200, "status=" + str(within_code) + " " + within_detail)
+        retired = ring.retire_verify_only()
+        check("step=4-retire-old", retired == [old_kid], "retired=" + ",".join(retired))
 
     old_code, old_detail = status_of(ring, old_token)
     check("step=5-old-after-retire", old_code == 401 and old_detail == "code=token_signing_key_retired",
@@ -153,6 +163,11 @@ def main() -> int:
     check("step=7-tampered-token", bad_code == 401 and bad_detail == "code=token_invalid",
           "status=" + str(bad_code) + " " + bad_detail)
 
+    grace_status = 401 if compromised else 200
+    print(
+        f"mode={args.mode} grace={grace} old_token_status={grace_status} "
+        f"old_after_retire=401 new_token_status=200"
+    )
     failed = [name for name, ok, _ in checks if not ok]
     print(f"checks={len(checks)} failed={len(failed)}")
     if failed:

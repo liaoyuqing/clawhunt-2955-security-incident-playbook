@@ -1,0 +1,9 @@
+PASS step=1-issue-old kid=k-20261209163321-01
+PASS step=2-rotate active=k-20261209163321-02 verify_only=k-20261209163321-01 grace=0
+PASS step=3-retire-immediately grace=0 retired=k-20261209163321-01
+PASS step=5-old-after-retire status=401 code=token_signing_key_retired
+PASS step=6-new-after-retire status=200 sub=u-manager-01
+PASS step=7-tampered-token status=401 code=token_invalid
+mode=compromised grace=0 old_token_status=401 old_after_retire=401 new_token_status=200
+checks=6 failed=0
+RESULT: PASS checks=6

@@ -1,0 +1,17 @@
+PASS sections_present sections=deleted_in_scope,orgs,per_table,scope,sources,summary
+PASS param_binding query=6 problems=[]
+PASS param_binding_negative extra key rejected: per_table: declared=['unused_key'] used=[]
+PASS executor_passes_dict per-query dict passed to psycopg3 pyformat
+PASS per_table_filters_deleted deleted_at IS NULL branches=4
+PASS summary_filters_deleted deleted_at IS NULL branches=4
+PASS orgs_filters_deleted deleted_at IS NULL branches=4
+PASS deleted_in_scope_uses_is_not_null four tables counted as soft deleted
+PASS scope_uses_export_record scope expands export_record detail rows
+PASS no_record_ids_array array column removed from template
+PASS orgs_string_agg orgs rolls table names up with string_agg
+PASS ddl_completeness tables=8 refs=7 missing=[]
+PASS no_hardcoded_hash files=2 hits=[]
+PASS schema_identifier_guard whitelist + Identifier, no f-string search_path
+PASS offline_reference_matches_evidence total=135 enterprises=4 problems=[]
+checks=15 failed=0
+RESULT: PASS checks=15 mode=offline

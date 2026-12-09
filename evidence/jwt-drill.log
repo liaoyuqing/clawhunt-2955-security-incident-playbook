@@ -1,13 +1,15 @@
-[2026-12-09T15:15:45Z] step=1-bootstrap kid=k-drill-2026-11-a status=active secret=redacted
-[2026-12-09T15:15:46Z] step=2-issue-old PASS status=200 kid=k-drill-2026-11-a
-[2026-12-09T15:15:46Z] step=2-issue-old PASS token signed by old kid
-[2026-12-09T15:15:46Z] step=3-old-before-rotate PASS status=200
-[2026-12-09T15:15:46Z] step=4-rotate new_active=k-20261209151546-d86e old=k-drill-2026-11-a status=verify_only grace=600s
-[2026-12-09T15:15:46Z] step=5-old-in-grace PASS status=200 (grace period keeps existing sessions alive)
-[2026-12-09T15:15:46Z] step=6-issue-new PASS status=200 kid=k-20261209151546-d86e
-[2026-12-09T15:15:46Z] step=6-issue-new PASS status=200
-[2026-12-09T15:15:46Z] step=7-retire-old retired=k-drill-2026-11-a
-[2026-12-09T15:15:46Z] step=8-old-after-retire PASS status=401 code=token_signing_key_retired
-[2026-12-09T15:15:46Z] step=8-old-after-retire PASS rejection code is token_signing_key_retired
-[2026-12-09T15:15:46Z] step=9-new-after-retire PASS status=200
+[2026-12-09T16:33:22Z] step=0-mode mode=planned grace=600s
+[2026-12-09T16:33:22Z] step=1-bootstrap kid=k-drill-2026-11-a status=active secret=redacted
+[2026-12-09T16:33:22Z] step=2-issue-old PASS status=200 kid=k-drill-2026-11-a
+[2026-12-09T16:33:22Z] step=2-issue-old PASS token signed by old kid
+[2026-12-09T16:33:22Z] step=3-old-before-rotate PASS status=200
+[2026-12-09T16:33:22Z] step=4-rotate new_active=k-20261209163322-6bfb old=k-drill-2026-11-a status=verify_only grace=600s
+[2026-12-09T16:33:22Z] step=5-old-in-grace PASS status=200 (grace period keeps existing sessions alive)
+[2026-12-09T16:33:22Z] step=6-issue-new PASS status=200 kid=k-20261209163322-6bfb
+[2026-12-09T16:33:22Z] step=6-issue-new PASS status=200
+[2026-12-09T16:33:22Z] step=7-retire-old retired=k-drill-2026-11-a
+[2026-12-09T16:33:22Z] step=8-old-after-retire PASS status=401 code=token_signing_key_retired
+[2026-12-09T16:33:22Z] step=8-old-after-retire PASS rejection code is token_signing_key_retired
+[2026-12-09T16:33:22Z] step=9-new-after-retire PASS status=200
+[2026-12-09T16:33:22Z] step=mode-summary mode=planned grace=600 old_token_status=200 old_after_retire=401 new_token_status=200
 RESULT: PASS

@@ -10,11 +10,15 @@
 7. templates/ 下不出现真实 SHA-256（64 位十六进制），模板只放 <sha256> 占位符；
 8. 执行器用 schema 白名单 + psycopg sql.Identifier，不用字符串拼 search_path。
 
-设置 PG16_URL 时额外执行一次真实查询，断言 total=135 / enterprises=4；
-没有数据库也能跑，末行固定打印 RESULT: PASS checks=N。
+9. 离线对拍：用 scripts/reference_impact.py 从冻结夹具纯 Python 重算 135/4/6/161，逐字段比对 evidence/impact-counts.json。
+
+两种模式：
+  - 无 PG16_URL：只做静态检查 + 离线对拍，末行 RESULT: PASS checks=N mode=offline；
+  - 有 PG16_URL：再连真库执行模板，与离线结果三方对拍，末行 RESULT: PASS checks=N mode=pg。
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -23,12 +27,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.run_impact_assessment import QUERY_PARAMS, validate_param_binding  # noqa: E402
+from scripts.reference_impact import compare, compute, load as load_fixtures  # noqa: E402
 
 TEMPLATE = ROOT / "sql" / "impact_assessment.sql"
 EXECUTOR = ROOT / "scripts" / "run_impact_assessment.py"
 SCHEMA_FILE = ROOT / "sql" / "schema.sql"
 TEMPLATES = ROOT / "templates"
 REQUIRED = ["scope", "per_table", "summary", "orgs", "sources", "deleted_in_scope"]
+COUNTS = ROOT / "evidence" / "impact-counts.json"
+FIXTURES = ROOT / "fixtures" / "incident_fixtures.json"
 
 
 def load_sections(text: str) -> dict[str, str]:
@@ -90,7 +97,15 @@ def main() -> int:
           and 'search_path TO "{schema}"' not in executor,
           "whitelist + Identifier, no f-string search_path")
 
-    if os.environ.get("PG16_URL"):
+    reference = compute(load_fixtures(FIXTURES))
+    counts = json.loads(COUNTS.read_text(encoding="utf-8"))
+    offline_problems = compare(reference, counts)
+    check("offline_reference_matches_evidence", not offline_problems,
+          f"total={reference['total_affected_records']} enterprises={reference['affected_enterprises']} "
+          f"problems={offline_problems}")
+
+    use_pg = bool(os.environ.get("PG16_URL"))
+    if use_pg:
         try:
             import psycopg  # noqa: PLC0415
             from scripts import fixtures  # noqa: PLC0415
@@ -104,8 +119,12 @@ def main() -> int:
                   f"total={result['total_affected_records']}")
             check("live_enterprises", result["affected_enterprises"] == fixtures.EXPECTED_ENTERPRISES,
                   f"enterprises={result['affected_enterprises']}")
+            live_problems = compare(result, reference)
+            check("live_matches_offline_reference", not live_problems,
+                  f"live_total={result['total_affected_records']} problems={live_problems}")
         except Exception as exc:  # 数据库不可用不阻断静态校验
             check("live_query", False, "PG16_URL set but query failed: " + repr(exc)[:120])
+            use_pg = False
 
     for name, ok, detail in checks:
         print(("PASS " if ok else "FAIL ") + name + " " + detail)
@@ -114,7 +133,7 @@ def main() -> int:
     if failed:
         print("RESULT: FAIL")
         return 1
-    print(f"RESULT: PASS checks={len(checks)}")
+    print(f"RESULT: PASS checks={len(checks)} mode={'pg' if use_pg else 'offline'}")
     return 0
 
 

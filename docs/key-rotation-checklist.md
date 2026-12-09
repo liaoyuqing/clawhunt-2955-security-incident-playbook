@@ -48,15 +48,20 @@
 
 ### 2.1 轮换步骤
 
-1. 生成新密钥并分配新的 `kid`，加入密钥环；旧密钥状态置为 `verify_only`，设置宽限期（默认 600 秒）。
+1. 先按事件性质选模式：无泄露迹象用 `planned`（旧密钥 `verify_only` + 600 秒宽限）；
+   密钥疑似泄露或 P0（S3）用 `compromised`（轮换后立即 retire，**宽限 0 秒**）。模式由 SEC-IC 决定、OPS 执行。
 2. 新签发的令牌使用新 `kid`；验签同时接受新旧密钥，避免全量用户被踢下线。
 3. 观察宽限期内的 401 比例与登录成功率；无异常后把旧密钥状态改为 `retired`（保留 kid 记录用于审计，不删除）。
-4. 确认泄露或需要立即止损时跳过宽限期：直接把旧密钥置为 `retired`，全量会话立即失效并强制重新登录。
+4. `compromised` 模式下不等待宽限：轮换后立即把旧密钥置为 `retired`，旧令牌下一次请求即 401，
+   全量会话失效并强制重新登录；不要用「避免用户掉线」作为保留宽限的理由。
 
 ### 2.2 验证方法
 
 - 运行演练脚本：`python scripts/jwt_rotation_drill.py --log-out evidence/jwt-drill.log`，最后一行必须是 `RESULT: PASS`。
+- P0 立即失效演练：`python scripts/jwt_rotation_drill.py --mode compromised --log-out evidence/jwt-drill-compromised.log`，
+  日志须含 `mode=compromised grace=0 old_token_status=401`；planned 对照为 `old_token_status=200`。
 - 交叉验证（无依赖环境）：`python scripts/jwt_rotation_offline.py`，末行 `RESULT: PASS checks=7`。
+- 离线 P0 对照：`python scripts/jwt_rotation_offline.py --mode compromised`，末行 `RESULT: PASS checks=6`。
 - 断言内容：旧令牌在旧密钥停用后返回 401（`token_signing_key_retired`），新令牌返回 200；宽限期内旧令牌仍为 200。
 - 回归用例：`python -m pytest -q tests/test_ac5_jwt_rotation.py` 全部通过。
 - 抽查令牌头：新令牌的 `kid` 与旧令牌不同，且与密钥环中的 active 版本一致。
