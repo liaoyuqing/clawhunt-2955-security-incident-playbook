@@ -41,24 +41,30 @@ def seed(conn: psycopg.Connection, schema: str = fixtures.SCHEMA) -> dict[str, i
             data["member_profile"],
         )
         cur.executemany(
-            f"INSERT INTO {schema}.member_contact (id, org_id, full_name, email) "
-            "VALUES (%s, %s, %s, %s)",
+            f"INSERT INTO {schema}.member_contact (id, org_id, full_name, email, deleted_at) "
+            "VALUES (%s, %s, %s, %s, %s)",
             data["member_contact"],
         )
         cur.executemany(
-            f"INSERT INTO {schema}.lead (id, org_id, title, amount_cents, stage) "
-            "VALUES (%s, %s, %s, %s, %s)",
+            f"INSERT INTO {schema}.lead (id, org_id, title, amount_cents, stage, deleted_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
             data["lead"],
         )
         cur.executemany(
-            f"INSERT INTO {schema}.resource_demand (id, org_id, title) VALUES (%s, %s, %s)",
+            f"INSERT INTO {schema}.resource_demand (id, org_id, title, deleted_at) "
+            "VALUES (%s, %s, %s, %s)",
             data["resource_demand"],
         )
         cur.executemany(
             f"INSERT INTO {schema}.export_job "
-            "(id, table_name, record_ids, exported_at, actor, source_tag, detected_suspicious, reason) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            "(id, table_name, exported_at, actor, source_tag, detected_suspicious, reason) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
             data["export_job"],
+        )
+        cur.executemany(
+            f"INSERT INTO {schema}.export_record (job_id, table_name, record_id) "
+            "VALUES (%s, %s, %s)",
+            data["export_record"],
         )
         cur.executemany(
             f"INSERT INTO {schema}.audit_log (occurred_at, actor, action, object, source_tag, detail) "

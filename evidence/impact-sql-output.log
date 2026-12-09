@@ -1,24 +1,25 @@
 schema=ir2955
-window_start=2026-12-01T00:00:00Z
-window_end=2026-12-02T00:00:00Z
+window_start=2026-12-01T00:00:00+00:00
+window_end=2026-12-02T00:00:00+00:00
 [per_table]
 member_profile                                      60
-member_contact                                      55
-lead                                                22
+member_contact                                      54
+lead                                                21
 resource_demand                                      0
 [summary]
-total_affected_records                             137
+total_affected_records                             135
 affected_enterprises                                 4
 [orgs]
 青梧智造（虚构）                   70  member_contact,member_profile  013abd0d-9cef-5032-93b4-fca6637425f6
-澜川供应链（虚构）                  40  lead,member_contact,member_profile  4d5dc9a2-c958-575f-97ae-d21738ae2b7f
-星屿文旅（虚构）                   15  member_contact  88dca65a-e54e-5380-be24-6fa1c002399e
+澜川供应链（虚构）                  39  lead,member_contact,member_profile  4d5dc9a2-c958-575f-97ae-d21738ae2b7f
+星屿文旅（虚构）                   14  member_contact  88dca65a-e54e-5380-be24-6fa1c002399e
 禾序生物（虚构）                   12  lead  9e4f7235-7fa2-58e2-afcf-0e13b84fb04d
 [sources]
 d13f2190-15e2-5afe-836e-410382bdb9e4  u-analyst-01  member_profile  63
 0bc0a573-9037-5d4b-a835-9d8cea630e92  u-analyst-01  member_profile  20
 d2cfc0fd-aee3-5d68-9e2d-7b7a52d8cb4c  u-analyst-01  member_contact  55
 cd49fe48-5f37-54af-ba99-593197f1166d  u-analyst-01  lead  22
+d347e170-17ad-5bc1-9f2c-8ddeaebb3668  u-analyst-01  resource_demand  1
 [deleted_in_scope]
-deleted_rows_in_scope                                3
+deleted_rows_in_scope                                6
 RESULT: OK

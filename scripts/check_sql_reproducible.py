@@ -1,0 +1,99 @@
+"""SQL 模板可复现性自检（默认纯标准库，不连数据库）。
+
+检查项：
+1. sql/impact_assessment.sql 的 -- @query: 段齐全（scope/per_table/summary/orgs/sources/deleted_in_scope）；
+2. 模板里的所有 %(name)s 占位符，与 scripts/run_impact_assessment.py 传入的参数字典键完全一致；
+3. 汇总类查询每个分支都带 deleted_at 过滤（IS NULL 计数、IS NOT NULL 统计软删除）；
+4. 引用关系走 export_record 明细表，不再使用 record_ids 数组；
+5. orgs 查询含 string_agg 聚合。
+
+设置 PG16_URL 时额外执行一次真实查询，断言 total=135 / enterprises=4；
+没有数据库也能跑，末行固定打印 RESULT: PASS checks=N。
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+TEMPLATE = ROOT / "sql" / "impact_assessment.sql"
+EXECUTOR = ROOT / "scripts" / "run_impact_assessment.py"
+REQUIRED = ["scope", "per_table", "summary", "orgs", "sources", "deleted_in_scope"]
+
+
+def load_sections(text: str) -> dict[str, str]:
+    parts = re.split(r"^-- @query:\s*([A-Za-z0-9_]+)\s*$", text, flags=re.MULTILINE)
+    sections: dict[str, str] = {}
+    for i in range(1, len(parts), 2):
+        sections[parts[i]] = parts[i + 1].strip()
+    return sections
+
+
+def main() -> int:
+    sql = TEMPLATE.read_text(encoding="utf-8")
+    executor = EXECUTOR.read_text(encoding="utf-8")
+    sections = load_sections(sql)
+    checks: list[tuple[str, bool, str]] = []
+
+    def check(name: str, ok: bool, detail: str) -> None:
+        checks.append((name, bool(ok), detail))
+
+    check("sections_present", all(name in sections for name in REQUIRED),
+          "sections=" + ",".join(sorted(sections)))
+
+    placeholders = set(re.findall(r"%\(([A-Za-z_][A-Za-z0-9_]*)\)s", sql))
+    params_match = re.search(r"params\s*=\s*\{([^}]*)\}", executor)
+    executor_keys = set(re.findall(r"\"([A-Za-z_][A-Za-z0-9_]*)\"\s*:", params_match.group(1))) if params_match else set()
+    check("placeholders_match_executor", placeholders == executor_keys == {"start", "end"},
+          f"sql={sorted(placeholders)} executor={sorted(executor_keys)}")
+
+    dict_call = re.search(r"cur\.execute\(queries\[\"summary\"\],\s*params\)", executor)
+    check("executor_passes_dict", bool(dict_call), "dict params passed to psycopg3 pyformat")
+
+    for name in ("per_table", "summary", "orgs"):
+        body = sections.get(name, "")
+        null_filters = body.count("deleted_at IS NULL")
+        check(f"{name}_filters_deleted", null_filters == 4, f"deleted_at IS NULL branches={null_filters}")
+    check("deleted_in_scope_uses_is_not_null",
+          sections.get("deleted_in_scope", "").count("deleted_at IS NOT NULL") == 4,
+          "four tables counted as soft deleted")
+
+    check("scope_uses_export_record", "JOIN export_record r ON r.job_id = j.id" in sections.get("scope", ""),
+          "scope expands export_record detail rows")
+    check("no_record_ids_array", "record_ids" not in sql, "array column removed from template")
+    check("orgs_string_agg", "string_agg(DISTINCT c.table_name" in sections.get("orgs", ""),
+          "orgs rolls table names up with string_agg")
+
+    if os.environ.get("PG16_URL"):
+        try:
+            import psycopg  # noqa: PLC0415
+            from scripts import fixtures  # noqa: PLC0415
+            from scripts.run_impact_assessment import evaluate  # noqa: PLC0415
+            from scripts.seed_incident_fixtures import seed  # noqa: PLC0415
+
+            with psycopg.connect(os.environ["PG16_URL"]) as conn:
+                seed(conn)
+                result = evaluate(conn, fixtures.INCIDENT_START, fixtures.INCIDENT_END)
+            check("live_total", result["total_affected_records"] == fixtures.EXPECTED_TOTAL,
+                  f"total={result['total_affected_records']}")
+            check("live_enterprises", result["affected_enterprises"] == fixtures.EXPECTED_ENTERPRISES,
+                  f"enterprises={result['affected_enterprises']}")
+        except Exception as exc:  # 数据库不可用不阻断静态校验
+            check("live_query", False, "PG16_URL set but query failed: " + repr(exc)[:120])
+
+    for name, ok, detail in checks:
+        print(("PASS " if ok else "FAIL ") + name + " " + detail)
+    failed = [item for item in checks if not item[1]]
+    print(f"checks={len(checks)} failed={len(failed)}")
+    if failed:
+        print("RESULT: FAIL")
+        return 1
+    print(f"RESULT: PASS checks={len(checks)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

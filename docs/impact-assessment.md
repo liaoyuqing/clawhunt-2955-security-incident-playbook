@@ -5,9 +5,10 @@
 ## 1. 口径
 
 - 统计对象：被标记为「可疑」的导出任务（`export_job.detected_suspicious = true`）在事件窗口内引用到的记录。
+- 引用关系：落在 `export_record(job_id, table_name, record_id)` 明细表，一个任务可跨表引用多条记录；不再使用数组列，便于按表 JOIN 与建索引。
 - 窗口：`[start, end)`，UTC；窗口由事件时间线给出，通常从首次异常动作前 1 小时到遏制完成。
-- 软删除：`deleted_at` 非空的记录不计入影响面，但会在「被引用但已删除」计数中体现，便于解释差额。
-- 去重：同一记录被多个导出任务重复引用只计一次（模板内 `SELECT DISTINCT`）。
+- 软删除：四张业务表（`member_profile`、`member_contact`、`lead`、`resource_demand`）统一使用 `deleted_at`；非空的记录不计入影响面，但会在「被引用但已删除」计数中体现，便于解释差额。
+- 去重：同一记录被多个导出任务重复引用只计一次（`ir_scope` 内的 `SELECT DISTINCT`）。
 - 企业数：按 `org_id` 去重，输出企业清单、每家企业受影响记录数与涉及的表。
 
 ## 2. 参数与执行
@@ -17,6 +18,9 @@
 | `%(start)s` | 事件窗口起点（timestamptz） | 2026-12-01T00:00:00Z |
 | `%(end)s` | 事件窗口终点（timestamptz，不含） | 2026-12-02T00:00:00Z |
 | schema | 业务 schema，执行前 `SET LOCAL search_path` | ir2955 |
+
+占位符是 psycopg3 的 pyformat 风格，执行脚本传字典参数（`cur.execute(sql, {"start": ..., "end": ...})`），
+**不是 f-string 或字符串拼接**；这样同一份模板可以直接换库执行，也不会引入注入面。
 
 ```bash
 export PG16_URL='postgresql://<user>:<password>@<db-host>:<port>/<database>'
@@ -32,19 +36,19 @@ python scripts/run_impact_assessment.py \
 ## 3. 虚构库实测结果
 
 在 PostgreSQL 16.16 上以 5 家虚构会员企业造数（青梧智造、澜川供应链、星屿文旅、禾序生物、松间资本），
-其中 4 家被异常导出波及、1 家未被波及；被引用记录中含 3 条已软删除记录与 1 个重复导出任务。实测输出：
+其中 4 家被异常导出波及、1 家未被波及；被引用记录中含 6 条已软删除记录（四张表各至少 1 条）与 1 个重复导出任务。实测输出：
 
 ```text
 [per_table]
 member_profile                                      60
-member_contact                                      55
-lead                                                22
+member_contact                                      54
+lead                                                21
 resource_demand                                      0
 [summary]
-total_affected_records                             137
+total_affected_records                             135
 affected_enterprises                                 4
 [deleted_in_scope]
-deleted_rows_in_scope                                3
+deleted_rows_in_scope                                6
 RESULT: OK
 ```
 
@@ -60,7 +64,10 @@ RESULT: OK
 | 仅涉及已删除记录 | 影响面按 0 计，但仍需在报告中说明引用关系 |
 | 与日志统计差异 > 10% | 回到导出任务与网关日志核对，先解释差异再发布数字 |
 
-## 5. 回归测试
+## 5. 回归测试与自检
 
-`tests/test_ac3_impact_sql.py` 会在测试库上重建数据、执行模板并与独立计数交叉核对：
-总数 137、企业数 4、软删除 3 条不计入、重复导出不重复计数。数字变化说明要么数据变了、要么模板口径被改动。
+- `tests/test_ac3_impact_sql.py`：在测试库上重建数据、执行模板，并与独立重算（按 `export_record` 明细 + 软删除过滤）交叉核对；另有一条结构一致性用例，断言模板不再出现 `record_ids`、四张表都参与软删除过滤。
+- `scripts/check_impact_offline.py`：不连数据库，读取 `evidence/impact-counts.json` 复核总数、分表、企业回卷、软删除与重复导出口径。
+- `scripts/check_sql_reproducible.py`：静态比对模板占位符与执行脚本参数字典的键集合，并检查每段查询都带软删除过滤；设置 `PG16_URL` 时会追加一次真实查询。
+
+数字变化说明要么虚构数据变了、要么模板口径被改动，两者都需要在交付说明里写清。

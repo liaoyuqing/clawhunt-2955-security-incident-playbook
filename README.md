@@ -16,11 +16,13 @@
 | `docs/jwt-rotation-drill.md` | JWT 轮换演练方案与结果 |
 | `templates/evidence-record.csv` | 取证记录表模板（含一行真实哈希示例） |
 | `templates/incident-notification.md` | 事件通报模板（内部首报 / 对外口径） |
-| `sql/schema.sql` | 虚构测试库表结构（会员、商机、导出任务、审计日志） |
+| `sql/schema.sql` | 虚构测试库表结构（四张业务表统一 `deleted_at` 软删除；导出任务与引用明细拆成 `export_job` + `export_record`） |
 | `sql/impact_assessment.sql` | 影响评估 SQL 模板（参数化，6 条查询：范围、分表、汇总、企业、来源、软删除） |
 | `app/` | 演练用 FastAPI 服务：JWT 签发与校验、密钥环轮换 |
 | `scripts/seed_incident_fixtures.py` | 造虚构数据（5 家虚拟会员企业） |
-| `scripts/run_impact_assessment.py` | 执行 SQL 模板并输出受影响记录数与企业数 |
+| `scripts/run_impact_assessment.py` | 执行 SQL 模板并输出受影响记录数与企业数（psycopg3 pyformat，字典参数） |
+| `scripts/check_impact_offline.py` | 离线复核计数（不需要数据库） |
+| `scripts/check_sql_reproducible.py` | SQL 可复现性自检：占位符与参数字典一致、每段带软删除过滤 |
 | `scripts/jwt_rotation_drill.py` | JWT 密钥轮换演练（改状态、断言 401/200） |
 | `tests/` | pytest：每条验收标准至少一条断言，用例名带 AC 编号 |
 | `evidence/` | 真实运行输出（测试日志、SQL 输出、哈希示例、演练日志） |
@@ -28,7 +30,7 @@
 ## 2. 依赖与环境
 
 - Python 3.11+；依赖见 `requirements.txt`（FastAPI、PyJWT、psycopg 3、pytest、httpx）。
-- PostgreSQL 16（影响评估 SQL 用到 `uuid`、`inet`、数组与 `FILTER`，PG 15 亦可运行，实测在 16.16 上）。
+- PostgreSQL 16（影响评估 SQL 用到窗口 CTE、`UNION ALL`、`string_agg` 与 `timestamptz` 比较；PG 15 亦可运行，实测在 16.16 上）。
 - 所有连接串只从环境变量读取，仓库内没有账号口令字面量：
 
 ```bash
@@ -48,7 +50,8 @@ python scripts/run_impact_assessment.py \
   --log-out evidence/impact-sql-output.log --json-out evidence/impact-counts.json
 ```
 
-期望：`total_affected_records=137`、`affected_enterprises=4`（虚构企业 5 家，其中 1 家未被波及）。
+期望：`total_affected_records=135`、`affected_enterprises=4`（虚构企业 5 家，其中 1 家未被波及），
+分表 60 / 54 / 21 / 0，另有 6 条软删除记录被引用但不计入影响面。
 
 ### 3.2 跑测试（三种跑法）
 
@@ -57,10 +60,11 @@ python -m pytest -q                 # 裸跑：无任何环境变量，AC3 用�
 export PG16_URL='<PostgreSQL 连接串由环境注入>'
 python -m pytest -q                 # 全量：AC3 在 PG16 虚构库上真跑
 python scripts/check_impact_offline.py   # 离线复核 AC3 计数，不依赖数据库
+python scripts/check_sql_reproducible.py # 静态校验 SQL 占位符与软删除过滤
 ```
 
-实测：裸跑 `9 passed, 2 skipped`（EXIT=0）；带库 `11 passed`；离线复核末行 `RESULT: PASS`。
-原文见 `evidence/pytest.log`；AC3 的两个用例只在 `PG16_URL` 存在时执行。
+实测：裸跑 `10 passed, 2 skipped`（EXIT=0）；带库 `12 passed`；离线复核与 SQL 自检末行为 `RESULT: PASS`。
+原文见 `evidence/pytest.log`；AC3 的三个用例只在 `PG16_URL` 存在时执行。
 
 ### 3.3 JWT 密钥轮换演练
 
@@ -87,7 +91,7 @@ uvicorn app.main:app --port 8000
 | --- | --- | --- |
 | AC1 | 5 个场景各有 8 个必备段落，定级只取 P0/P1，取证段禁止删改并要哈希 | `test_ac1_*`（3 条） |
 | AC2 | 4 类密钥各有轮换步骤与验证方法，验证方法含可执行命令 | `test_ac2_*`（2 条） |
-| AC3 | SQL 模板在 PG16 虚构库输出 137 条记录、4 家企业，软删除与重复导出不重复计数 | `test_ac3_*`（2 条） |
+| AC3 | SQL 模板在 PG16 虚构库输出 135 条记录、4 家企业；四表软删除 6 条被排除、重复导出不重复计数、`export_record` 结构与模板一致 | `test_ac3_*`（3 条） |
 | AC4 | 文档禁止删除/改写日志、要求记录哈希；真实文件哈希可复算，篡改后哈希改变 | `test_ac4_*`（2 条） |
 | AC5 | 旧密钥停用后旧令牌 401，新令牌 200；伪造令牌与未知 kid 一律 401 | `test_ac5_*`（2 条） |
 

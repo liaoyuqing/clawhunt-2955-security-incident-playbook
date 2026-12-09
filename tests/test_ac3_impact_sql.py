@@ -24,20 +24,21 @@ def pg():
 
 
 def _recount(pg, table: str, start: str, end: str) -> int:
+    """独立重算：不复用模板，按 export_record 明细 + 软删除过滤重新统计。"""
     query = f"""
         SELECT count(*)
         FROM {table} t
         JOIN (
-            SELECT DISTINCT unnest(record_ids) AS rid
-            FROM export_job
-            WHERE detected_suspicious
-              AND table_name = %s
-              AND exported_at >= %s::timestamptz
-              AND exported_at <  %s::timestamptz
+            SELECT DISTINCT r.record_id AS rid
+            FROM export_job j
+            JOIN export_record r ON r.job_id = j.id
+            WHERE j.detected_suspicious
+              AND r.table_name = %s
+              AND j.exported_at >= %s::timestamptz
+              AND j.exported_at <  %s::timestamptz
         ) s ON s.rid = t.id
+        WHERE t.deleted_at IS NULL
     """
-    if table == "member_profile":
-        query += " WHERE t.deleted_at IS NULL"
     with pg.transaction(), pg.cursor() as cur:
         cur.execute(f'SET LOCAL search_path TO "{fixtures.SCHEMA}", public')
         cur.execute(query, (table, start, end))
@@ -63,16 +64,32 @@ def test_ac3_impact_sql_reports_records_and_enterprises(pg):
     evidence = ROOT / "evidence" / "impact-sql-output.log"
     assert evidence.exists(), "evidence log is part of the delivery"
     logged = evidence.read_text(encoding="utf-8")
-    assert re.search(r"total_affected_records\s+137", logged), "evidence log total drifted"
+    assert re.search(r"total_affected_records\s+135", logged), "evidence log total drifted"
     assert re.search(r"affected_enterprises\s+4", logged), "evidence log enterprise count drifted"
 
 
 def test_ac3_soft_deleted_and_duplicate_exports_are_handled(pg):
     result = evaluate(pg, fixtures.INCIDENT_START, fixtures.INCIDENT_END)
-    assert result["deleted_rows_in_scope"] == 3
-    assert result["per_table"]["member_profile"] == 60  # 63 referenced, 3 soft deleted
+    assert result["deleted_rows_in_scope"] == fixtures.EXPECTED_DELETED_IN_SCOPE
+    # 四张表各至少 1 条软删除记录被窗口内可疑任务引用，且全部被排除
+    assert result["per_table"] == fixtures.EXPECTED_PER_TABLE
     # 重复导出任务（bulk 任务与首个任务重叠 20 条）不得重复计数
     assert result["per_table"]["member_profile"] == _recount(
         pg, "member_profile", fixtures.INCIDENT_START, fixtures.INCIDENT_END)
-    assert len(result["sources"]) == 4  # 窗口内可疑导出任务数
+    assert len(result["sources"]) == 5  # 窗口内可疑导出任务数
+    assert sum(src["referenced_records"] for src in result["sources"]) == fixtures.EXPECTED_REFERENCED
     assert sum(src["referenced_records"] for src in result["sources"]) > result["total_affected_records"]
+
+
+def test_ac3_sql_structure_matches_schema():
+    """结构一致性：引用关系在 export_record 明细表，四表统一 deleted_at。"""
+    schema = (ROOT / "sql" / "schema.sql").read_text(encoding="utf-8")
+    sql = (ROOT / "sql" / "impact_assessment.sql").read_text(encoding="utf-8")
+    assert "record_ids" not in schema and "record_ids" not in sql
+    assert "CREATE TABLE {s}.export_record" in schema
+    for table in ("member_profile", "member_contact", "lead", "resource_demand"):
+        assert table + " (" in schema
+        assert (table + " t") in sql
+    assert "JOIN export_record r ON r.job_id = j.id" in sql
+    assert sql.count("deleted_at IS NULL") >= 12  # per_table/summary/orgs 各 4 个分支
+    assert "string_agg(DISTINCT c.table_name" in sql

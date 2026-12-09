@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 COUNTS = ROOT / "evidence" / "impact-counts.json"
 EXPECTED_PER_TABLE = {
     "member_profile": 60,
-    "member_contact": 55,
-    "lead": 22,
+    "member_contact": 54,
+    "lead": 21,
     "resource_demand": 0,
 }
 
@@ -30,7 +30,7 @@ def main() -> int:
     total = data["total_affected_records"]
     check(
         "total_equals_per_table",
-        total == sum(per_table.values()) == 137,
+        total == sum(per_table.values()) == 135,
         f"total={total} sum_per_table={sum(per_table.values())}",
     )
     check("per_table_counts", per_table == EXPECTED_PER_TABLE, f"per_table={per_table}")
@@ -43,14 +43,14 @@ def main() -> int:
     )
     check(
         "soft_deleted_excluded",
-        data["deleted_rows_in_scope"] == 3 and per_table["member_profile"] == 60,
-        "3 soft-deleted rows excluded: 63 referenced -> 60 counted",
+        data["deleted_rows_in_scope"] == 6 and per_table["member_profile"] == 60,
+        "6 soft-deleted rows excluded (one per table, plus 2 extra profiles)",
     )
     sources = data["sources"]
     referenced = sum(src["referenced_records"] for src in sources)
     check(
         "duplicate_exports_deduped",
-        len(sources) == 4 and referenced == 160 and referenced > total,
+        len(sources) == 5 and referenced == 161 and referenced > total,
         f"sources={len(sources)} referenced={referenced} counted={total}",
     )
     check(
@@ -64,8 +64,8 @@ def main() -> int:
     deleted_lines = [ln for ln in log.splitlines() if ln.startswith("deleted_rows_in_scope")]
     check(
         "soft_delete_documented",
-        bool(deleted_lines) and deleted_lines[0].split()[-1] == "3" and "total_affected_records" in log,
-        "evidence log records deleted_rows_in_scope=3 and the summary totals",
+        bool(deleted_lines) and deleted_lines[0].split()[-1] == "6" and "total_affected_records" in log,
+        "evidence log records deleted_rows_in_scope=6 and the summary totals",
     )
 
     for name, ok, detail in checks:

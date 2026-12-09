@@ -1,16 +1,16 @@
 {
   "schema": "ir2955",
   "window": {
-    "start": "2026-12-01T00:00:00Z",
-    "end": "2026-12-02T00:00:00Z"
+    "start": "2026-12-01T00:00:00+00:00",
+    "end": "2026-12-02T00:00:00+00:00"
   },
   "per_table": {
     "member_profile": 60,
-    "member_contact": 55,
-    "lead": 22,
+    "member_contact": 54,
+    "lead": 21,
     "resource_demand": 0
   },
-  "total_affected_records": 137,
+  "total_affected_records": 135,
   "affected_enterprises": 4,
   "orgs": [
     {
@@ -22,13 +22,13 @@
     {
       "org_id": "4d5dc9a2-c958-575f-97ae-d21738ae2b7f",
       "org_name": "澜川供应链（虚构）",
-      "affected_records": 40,
+      "affected_records": 39,
       "tables": "lead,member_contact,member_profile"
     },
     {
       "org_id": "88dca65a-e54e-5380-be24-6fa1c002399e",
       "org_name": "星屿文旅（虚构）",
-      "affected_records": 15,
+      "affected_records": 14,
       "tables": "member_contact"
     },
     {
@@ -74,8 +74,17 @@
       "referenced_records": 22,
       "exported_at": "2026-12-01T09:10:00+08:00",
       "reason": "导出商机全文，含客户决策人字段"
+    },
+    {
+      "job_id": "d347e170-17ad-5bc1-9f2c-8ddeaebb3668",
+      "actor": "u-analyst-01",
+      "source_tag": "gw-edge-4",
+      "table_name": "resource_demand",
+      "referenced_records": 1,
+      "exported_at": "2026-12-01T10:10:00+08:00",
+      "reason": "导出已删除的招商资源草稿"
     }
   ],
-  "deleted_rows_in_scope": 3,
-  "generated_at": "2026-12-09T14:36:02Z"
+  "deleted_rows_in_scope": 6,
+  "generated_at": "2026-12-09T15:06:45Z"
 }
