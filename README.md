@@ -57,7 +57,7 @@ python -m pytest -q
 ```
 
 期望 `11 passed`；AC3 需要 `PG16_URL`（测试会重建 `ir2955` 虚构数据），其余用例不依赖数据库。
-当前实测：`11 passed in 3.08s`，原文见 `evidence/pytest.log`。
+当前实测：`11 passed`，原文见 `evidence/pytest.log`。
 
 ### 3.3 JWT 密钥轮换演练
 
