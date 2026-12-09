@@ -1,0 +1,77 @@
+"""AC3：影响评估 SQL 模板在虚构数据测试库上输出记录数与企业数。"""
+import os
+import re
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from scripts import fixtures
+from scripts.run_impact_assessment import evaluate, format_report
+from scripts.seed_incident_fixtures import seed
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def pg():
+    url = os.environ.get("PG16_URL")
+    assert url, "PG16_URL must point at a PostgreSQL 16 test database for AC3"
+    with psycopg.connect(url) as conn:
+        seed(conn)
+        yield conn
+
+
+def _recount(pg, table: str, start: str, end: str) -> int:
+    query = f"""
+        SELECT count(*)
+        FROM {table} t
+        JOIN (
+            SELECT DISTINCT unnest(record_ids) AS rid
+            FROM export_job
+            WHERE detected_suspicious
+              AND table_name = %s
+              AND exported_at >= %s::timestamptz
+              AND exported_at <  %s::timestamptz
+        ) s ON s.rid = t.id
+    """
+    if table == "member_profile":
+        query += " WHERE t.deleted_at IS NULL"
+    with pg.transaction(), pg.cursor() as cur:
+        cur.execute(f'SET LOCAL search_path TO "{fixtures.SCHEMA}", public')
+        cur.execute(query, (table, start, end))
+        return int(cur.fetchone()[0])
+
+
+def test_ac3_impact_sql_reports_records_and_enterprises(pg):
+    result = evaluate(pg, fixtures.INCIDENT_START, fixtures.INCIDENT_END)
+    assert result["total_affected_records"] == fixtures.EXPECTED_TOTAL
+    assert result["affected_enterprises"] == fixtures.EXPECTED_ENTERPRISES
+    for table, expected in fixtures.EXPECTED_PER_TABLE.items():
+        assert result["per_table"][table] == expected, f"{table} mismatch"
+        assert _recount(pg, table, fixtures.INCIDENT_START, fixtures.INCIDENT_END) == expected, \
+            f"{table} independent recount mismatch"
+    assert len(result["orgs"]) == fixtures.EXPECTED_ENTERPRISES
+    assert sum(org["affected_records"] for org in result["orgs"]) == fixtures.EXPECTED_TOTAL
+    assert all(org["org_name"].endswith("（虚构）") for org in result["orgs"])
+
+    report = format_report(result)
+    assert "total_affected_records" in report and "affected_enterprises" in report
+    assert "RESULT: OK" in report
+
+    evidence = ROOT / "evidence" / "impact-sql-output.log"
+    assert evidence.exists(), "evidence log is part of the delivery"
+    logged = evidence.read_text(encoding="utf-8")
+    assert re.search(r"total_affected_records\s+137", logged), "evidence log total drifted"
+    assert re.search(r"affected_enterprises\s+4", logged), "evidence log enterprise count drifted"
+
+
+def test_ac3_soft_deleted_and_duplicate_exports_are_handled(pg):
+    result = evaluate(pg, fixtures.INCIDENT_START, fixtures.INCIDENT_END)
+    assert result["deleted_rows_in_scope"] == 3
+    assert result["per_table"]["member_profile"] == 60  # 63 referenced, 3 soft deleted
+    # 重复导出任务（bulk 任务与首个任务重叠 20 条）不得重复计数
+    assert result["per_table"]["member_profile"] == _recount(
+        pg, "member_profile", fixtures.INCIDENT_START, fixtures.INCIDENT_END)
+    assert len(result["sources"]) == 4  # 窗口内可疑导出任务数
+    assert sum(src["referenced_records"] for src in result["sources"]) > result["total_affected_records"]

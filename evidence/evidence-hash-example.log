@@ -1,0 +1,4 @@
+$ sha256sum evidence/samples/audit-access-sample.log
+a9989ca8c18cfc57c762a7426772f614bea6b4777dfda4389d4c163efa9f48c1 *evidence/samples/audit-access-sample.log
+$ sha256sum evidence/samples/audit-access-sample.log   # 采集后复算，输出一致即通过完整性校验
+a9989ca8c18cfc57c762a7426772f614bea6b4777dfda4389d4c163efa9f48c1 *evidence/samples/audit-access-sample.log

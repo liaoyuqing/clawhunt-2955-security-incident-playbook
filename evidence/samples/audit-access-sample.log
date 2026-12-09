@@ -1,0 +1,10 @@
+{"ts":"2026-12-01T00:14:58Z","actor":"u-analyst-01","action":"export.create","object":"export_job","source_tag":"gw-edge-3","rows":63}
+{"ts":"2026-12-01T00:19:59Z","actor":"u-analyst-01","action":"export.download","object":"export_job","source_tag":"gw-edge-3","bytes":48213}
+{"ts":"2026-12-01T00:20:01Z","actor":"u-analyst-01","action":"export.create","object":"export_job","source_tag":"gw-edge-3","rows":20}
+{"ts":"2026-12-01T00:30:44Z","actor":"u-manager-01","action":"export.approve","object":"export_job","source_tag":"gw-edge-2","rows":5}
+{"ts":"2026-12-01T00:39:57Z","actor":"u-analyst-01","action":"export.create","object":"export_job","source_tag":"gw-edge-3","rows":55}
+{"ts":"2026-12-01T01:09:59Z","actor":"u-analyst-01","action":"export.download","object":"export_job","source_tag":"gw-edge-4","bytes":9134}
+{"ts":"2026-12-01T02:00:00Z","actor":"u-analyst-01","action":"session.login","object":"session","source_tag":"gw-edge-3","mfa":false}
+{"ts":"2026-12-01T02:04:12Z","actor":"u-analyst-01","action":"role.grant","object":"role","source_tag":"gw-edge-3","role":"export_full"}
+{"ts":"2026-12-01T02:05:00Z","actor":"u-manager-01","action":"export.approve","object":"export_job","source_tag":"gw-edge-2","rows":5}
+{"ts":"2026-12-01T02:10:00Z","actor":"soc-oncall","action":"incident.open","object":"incident","source_tag":"console","incident":"IR-2026-1201-01"}
