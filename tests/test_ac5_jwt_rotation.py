@@ -1,4 +1,6 @@
 """AC5：JWT 签名密钥轮换演练——旧令牌失效（401）、新令牌可用（200）。"""
+import subprocess
+import sys
 import time
 
 import jwt
@@ -73,3 +75,17 @@ def test_ac5_forged_and_unknown_key_tokens_are_rejected(tmp_path):
     assert response.json()["detail"] == "token_invalid"
 
     assert client.get("/api/members").status_code == 401
+
+
+def test_ac5_offline_drill_uses_stdlib_only():
+    """离线示例：不装 FastAPI、不连数据库也能复现 401/200 两条结论。"""
+    from tests.helpers import ROOT
+
+    script = ROOT / "scripts" / "jwt_rotation_offline.py"
+    proc = subprocess.run([sys.executable, str(script)], cwd=str(ROOT),
+                          capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
+    assert lines[-1] == "RESULT: PASS checks=7"
+    assert any("status=401 code=token_signing_key_retired" in line for line in lines)
+    assert any("status=200 sub=u-manager-01" in line for line in lines)

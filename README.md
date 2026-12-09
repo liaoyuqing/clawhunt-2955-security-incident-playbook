@@ -16,14 +16,15 @@
 | `docs/jwt-rotation-drill.md` | JWT 轮换演练方案与结果 |
 | `templates/evidence-record.csv` | 取证记录表模板（含一行真实哈希示例） |
 | `templates/incident-notification.md` | 事件通报模板（内部首报 / 对外口径） |
-| `sql/schema.sql` | 虚构测试库表结构（四张业务表统一 `deleted_at` 软删除；导出任务与引用明细拆成 `export_job` + `export_record`） |
+| `sql/schema.sql` | 虚构测试库表结构，可独立在 PG16 空库执行（org、四张业务表统一 `deleted_at` 软删除、`export_job` + `export_record`、`audit_log`） |
 | `sql/impact_assessment.sql` | 影响评估 SQL 模板（参数化，6 条查询：范围、分表、汇总、企业、来源、软删除） |
 | `app/` | 演练用 FastAPI 服务：JWT 签发与校验、密钥环轮换 |
 | `scripts/seed_incident_fixtures.py` | 造虚构数据（5 家虚拟会员企业） |
 | `scripts/run_impact_assessment.py` | 执行 SQL 模板并输出受影响记录数与企业数（psycopg3 pyformat，字典参数） |
 | `scripts/check_impact_offline.py` | 离线复核计数（不需要数据库） |
-| `scripts/check_sql_reproducible.py` | SQL 可复现性自检：占位符与参数字典一致、每段带软删除过滤 |
+| `scripts/check_sql_reproducible.py` | SQL 可复现性自检（15 项）：占位符与字典一致、每段软删除过滤、DDL 完整性、模板无真实哈希、schema 白名单 + `Identifier` |
 | `scripts/jwt_rotation_drill.py` | JWT 密钥轮换演练（改状态、断言 401/200） |
+| `scripts/jwt_rotation_offline.py` | 同上的纯标准库离线版（hmac + base64url，无 FastAPI / 无数据库 / 无网络） |
 | `tests/` | pytest：每条验收标准至少一条断言，用例名带 AC 编号 |
 | `evidence/` | 真实运行输出（测试日志、SQL 输出、哈希示例、演练日志） |
 
@@ -63,16 +64,17 @@ python scripts/check_impact_offline.py   # 离线复核 AC3 计数，不依赖�
 python scripts/check_sql_reproducible.py # 静态校验 SQL 占位符与软删除过滤
 ```
 
-实测：裸跑 `10 passed, 2 skipped`（EXIT=0）；带库 `12 passed`；离线复核与 SQL 自检末行为 `RESULT: PASS`。
-原文见 `evidence/pytest.log`；AC3 的三个用例只在 `PG16_URL` 存在时执行。
+实测：裸跑 `13 passed, 2 skipped`（EXIT=0）；带库 `15 passed`；离线复核 `RESULT: PASS`、SQL 自检 `checks=15`。
+原文见 `evidence/pytest.log`；AC3 的数据库用例只在 `PG16_URL` 存在时执行，注入串用例与结构用例裸跑也执行。
 
 ### 3.3 JWT 密钥轮换演练
 
 ```bash
 python scripts/jwt_rotation_drill.py --log-out evidence/jwt-drill.log
+python scripts/jwt_rotation_offline.py   # 纯标准库离线版，末行 RESULT: PASS checks=7
 ```
 
-期望最后输出 `RESULT: PASS`，日志含「旧令牌 401 / 新令牌 200」的两行断言。
+期望最后输出 `RESULT: PASS`，日志含「旧令牌 401 / 新令牌 200」的两行断言；离线版无需安装依赖即可复跑。
 
 ### 3.4 启动演示服务
 
@@ -91,9 +93,9 @@ uvicorn app.main:app --port 8000
 | --- | --- | --- |
 | AC1 | 5 个场景各有 8 个必备段落，定级只取 P0/P1，取证段禁止删改并要哈希 | `test_ac1_*`（3 条） |
 | AC2 | 4 类密钥各有轮换步骤与验证方法，验证方法含可执行命令 | `test_ac2_*`（2 条） |
-| AC3 | SQL 模板在 PG16 虚构库输出 135 条记录、4 家企业；四表软删除 6 条被排除、重复导出不重复计数、`export_record` 结构与模板一致 | `test_ac3_*`（3 条） |
-| AC4 | 文档禁止删除/改写日志、要求记录哈希；真实文件哈希可复算，篡改后哈希改变 | `test_ac4_*`（2 条） |
-| AC5 | 旧密钥停用后旧令牌 401，新令牌 200；伪造令牌与未知 kid 一律 401 | `test_ac5_*`（2 条） |
+| AC3 | SQL 模板在 PG16 虚构库输出 135 条记录、4 家企业；四表软删除 6 条被排除、重复导出不重复计数、`export_record` 结构与模板一致；非法 schema 在连库前被拒 | `test_ac3_*`（4 条） |
+| AC4 | 文档禁止删除/改写日志、要求记录哈希；真实文件哈希可复算，篡改后哈希改变；模板只含占位符 | `test_ac4_*`（3 条） |
+| AC5 | 旧密钥停用后旧令牌 401，新令牌 200；伪造令牌与未知 kid 一律 401；离线脚本同结论 | `test_ac5_*`（3 条） |
 
 ## 5. 安全与数据说明
 
@@ -106,4 +108,6 @@ uvicorn app.main:app --port 8000
 
 `evidence/pytest.log`（测试原文）、`evidence/impact-sql-output.log`（SQL 输出原文）、
 `evidence/impact-counts.json`（机读计数）、`evidence/jwt-drill.log`（轮换演练）、
-`evidence/evidence-hash-example.log`（真实 SHA-256 输出）、`evidence/samples/audit-access-sample.log`（被取证的虚构审计日志）。
+`evidence/pytest-bare.log`（无库裸跑）、`evidence/jwt-rotation-offline.log`（离线轮换）、
+`evidence/sql-check.log`（SQL 自检 15 项）、`evidence/evidence-hash-example.log`（真实 SHA-256 输出）、
+`evidence/samples/audit-access-sample.log`（被取证的虚构审计日志）。

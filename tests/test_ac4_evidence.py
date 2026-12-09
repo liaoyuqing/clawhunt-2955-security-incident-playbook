@@ -1,6 +1,7 @@
 """AC4：取证要求禁止删除/改写日志，并要求记录 SHA-256；真实哈希可复算、可发现篡改。"""
 import csv
 import hashlib
+import re
 import shutil
 
 from tests.helpers import DOCS, ROOT, read
@@ -40,11 +41,21 @@ def test_ac4_hash_verification_detects_tampering(tmp_path):
 
     with RECORD_TEMPLATE.open(encoding="utf-8", newline="") as handle:
         rows = {row["证据编号"]: row for row in csv.DictReader(handle)}
-    assert rows["EV-001"]["哈希值"] == digest
+    assert rows["EV-001"]["哈希值"] == "<sha256>", "template must ship with a placeholder, not a real digest"
     assert rows["EV-001"]["哈希算法"].strip().upper() == "SHA-256"
+    assert digest not in RECORD_TEMPLATE.read_text(encoding="utf-8"), "real digest leaked into templates/"
 
     tampered = tmp_path / "audit-access-sample.log"
     shutil.copyfile(SAMPLE, tampered)
     with tampered.open("a", encoding="utf-8") as handle:
         handle.write('{"ts":"2026-12-01T03:00:00Z","actor":"x","action":"audit.purge"}\n')
     assert sha256_of(tampered) != digest, "tampering must change the hash"
+
+
+def test_ac4_templates_ship_no_real_hash():
+    templates = RECORD_TEMPLATE.parent
+    files = [path for path in templates.rglob("*") if path.is_file()]
+    assert files, "templates/ must not be empty"
+    for path in files:
+        hits = re.findall(r"\b[0-9a-f]{64}\b", path.read_text(encoding="utf-8"))
+        assert hits == [], f"{path.name} hardcodes a SHA-256 digest"

@@ -21,6 +21,8 @@
 
 占位符是 psycopg3 的 pyformat 风格，执行脚本传字典参数（`cur.execute(sql, {"start": ..., "end": ...})`），
 **不是 f-string 或字符串拼接**；这样同一份模板可以直接换库执行，也不会引入注入面。
+schema 名先过白名单 `^[a-z_][a-z0-9_]{0,62}$`（不匹配直接退出码 2，且不连库），
+再用 `sql.Identifier(schema)` 生成标识符；`sql/schema.sql` 自带完整 DDL，可独立在 PG16 空库执行。
 
 ```bash
 export PG16_URL='postgresql://<user>:<password>@<db-host>:<port>/<database>'
@@ -68,6 +70,8 @@ RESULT: OK
 
 - `tests/test_ac3_impact_sql.py`：在测试库上重建数据、执行模板，并与独立重算（按 `export_record` 明细 + 软删除过滤）交叉核对；另有一条结构一致性用例，断言模板不再出现 `record_ids`、四张表都参与软删除过滤。
 - `scripts/check_impact_offline.py`：不连数据库，读取 `evidence/impact-counts.json` 复核总数、分表、企业回卷、软删除与重复导出口径。
-- `scripts/check_sql_reproducible.py`：静态比对模板占位符与执行脚本参数字典的键集合，并检查每段查询都带软删除过滤；设置 `PG16_URL` 时会追加一次真实查询。
+- `scripts/check_sql_reproducible.py`（15 项）：静态比对模板占位符与执行脚本参数字典的键集合、每段查询的软删除过滤、
+  DDL 完整性（模板引用的表都在 `schema.sql` 里有建表语句）、模板无真实 SHA-256、schema 白名单 + `Identifier`；
+  设置 `PG16_URL` 时追加真实查询，输出 `RESULT: PASS checks=15`。
 
 数字变化说明要么虚构数据变了、要么模板口径被改动，两者都需要在交付说明里写清。

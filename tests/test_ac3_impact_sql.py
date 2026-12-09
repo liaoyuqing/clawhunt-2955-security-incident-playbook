@@ -87,9 +87,19 @@ def test_ac3_sql_structure_matches_schema():
     sql = (ROOT / "sql" / "impact_assessment.sql").read_text(encoding="utf-8")
     assert "record_ids" not in schema and "record_ids" not in sql
     assert "CREATE TABLE {s}.export_record" in schema
+    assert "CREATE TABLE {s}.org (" in schema, "orgs 查询依赖的 org 表必须有 DDL"
+    assert "created_at  timestamptz NOT NULL DEFAULT now()" in schema
+    assert "本文件可独立在 PG16 空库执行" in schema
     for table in ("member_profile", "member_contact", "lead", "resource_demand"):
         assert table + " (" in schema
         assert (table + " t") in sql
     assert "JOIN export_record r ON r.job_id = j.id" in sql
     assert sql.count("deleted_at IS NULL") >= 12  # per_table/summary/orgs 各 4 个分支
     assert "string_agg(DISTINCT c.table_name" in sql
+
+
+def test_ac3_rejects_unsafe_schema_before_any_sql():
+    """schema 名走白名单；传注入串时 SystemExit(2)，且不会触碰连接对象。"""
+    with pytest.raises(SystemExit) as exc:
+        evaluate(None, fixtures.INCIDENT_START, fixtures.INCIDENT_END, schema="x; DROP TABLE y")
+    assert exc.value.code == 2

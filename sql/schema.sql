@@ -1,12 +1,14 @@
 -- 虚构测试库表结构（PostgreSQL 16）
 -- {s} 为 schema 占位，由 scripts/seed_incident_fixtures.py 在执行前替换为实际 schema 名。
+-- 本文件可独立在 PG16 空库执行：org、四张业务表、export_job / export_record、audit_log 的 DDL 全部在此定义，无外部依赖。
 -- 真实平台表结构以 S2-IAM / 数据中台的迁移为准，本文件只用于影响评估模板的演练与回归。
 -- 四张业务表统一使用 deleted_at 软删除列：NULL=有效，非 NULL=已删除；影响评估一律排除已删除行。
 
 CREATE TABLE {s}.org (
     id          uuid PRIMARY KEY,
     name        text NOT NULL,
-    plan        text NOT NULL
+    plan        text NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE {s}.member_profile (

@@ -56,6 +56,7 @@
 ### 2.2 验证方法
 
 - 运行演练脚本：`python scripts/jwt_rotation_drill.py --log-out evidence/jwt-drill.log`，最后一行必须是 `RESULT: PASS`。
+- 交叉验证（无依赖环境）：`python scripts/jwt_rotation_offline.py`，末行 `RESULT: PASS checks=7`。
 - 断言内容：旧令牌在旧密钥停用后返回 401（`token_signing_key_retired`），新令牌返回 200；宽限期内旧令牌仍为 200。
 - 回归用例：`python -m pytest -q tests/test_ac5_jwt_rotation.py` 全部通过。
 - 抽查令牌头：新令牌的 `kid` 与旧令牌不同，且与密钥环中的 active 版本一致。

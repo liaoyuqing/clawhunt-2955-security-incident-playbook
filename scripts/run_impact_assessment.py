@@ -17,6 +17,7 @@ from pathlib import Path
 
 import psycopg
 from psycopg.rows import dict_row
+from psycopg import sql
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -25,7 +26,7 @@ from scripts import fixtures  # noqa: E402
 
 TEMPLATE = ROOT / "sql" / "impact_assessment.sql"
 QUERY_RE = re.compile(r"^-- @query:\s*([A-Za-z0-9_]+)\s*$", re.MULTILINE)
-SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 
 def load_queries(path: str | Path = TEMPLATE) -> dict[str, str]:
@@ -47,12 +48,11 @@ def load_queries(path: str | Path = TEMPLATE) -> dict[str, str]:
 
 def evaluate(conn: psycopg.Connection, start: str, end: str, schema: str = fixtures.SCHEMA,
              template: str | Path = TEMPLATE) -> dict:
-    if not SCHEMA_RE.match(schema):
-        raise ValueError("invalid schema name")
+    validate_schema(schema)
     queries = load_queries(template)
     params = {"start": start, "end": end}
     with conn.transaction():
-        conn.execute(f'SET LOCAL search_path TO "{schema}", public')
+        conn.execute(sql.SQL("SET LOCAL search_path TO {}, public").format(sql.Identifier(schema)))
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(queries["scope"], params)
             per_table = cur.execute(queries["per_table"]).fetchall()
@@ -89,6 +89,17 @@ def evaluate(conn: psycopg.Connection, start: str, end: str, schema: str = fixtu
         ],
         "deleted_rows_in_scope": int(deleted["deleted_rows_in_scope"]),
     }
+
+
+def validate_schema(schema: str) -> str:
+    """schema 名只接受白名单字符；非法值直接退出，不触碰数据库。"""
+    if not SCHEMA_RE.fullmatch(schema):
+        print(
+            "invalid schema name: must match ^[a-z_][a-z0-9_]{0,62}$ (got " + repr(schema) + ")",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    return schema
 
 
 def format_report(result: dict) -> str:

@@ -24,10 +24,10 @@ Linux / macOS：
 sha256sum evidence/samples/audit-access-sample.log
 ```
 
-真实输出（本仓库随附的虚构审计日志样本）：
+真实输出（示例数据，非生产；模板与正文只保留占位符，实际哈希见 `evidence/evidence-hash-example.log`）：
 
 ```text
-a9989ca8c18cfc57c762a7426772f614bea6b4777dfda4389d4c163efa9f48c1 *evidence/samples/audit-access-sample.log
+<sha256> *evidence/samples/audit-access-sample.log
 ```
 
 Windows PowerShell（等价）：

@@ -5,7 +5,10 @@
 2. 模板里的所有 %(name)s 占位符，与 scripts/run_impact_assessment.py 传入的参数字典键完全一致；
 3. 汇总类查询每个分支都带 deleted_at 过滤（IS NULL 计数、IS NOT NULL 统计软删除）；
 4. 引用关系走 export_record 明细表，不再使用 record_ids 数组；
-5. orgs 查询含 string_agg 聚合。
+5. orgs 查询含 string_agg 聚合；
+6. DDL 完整性：模板 FROM/JOIN 引用的每张表都在 sql/schema.sql 里有 CREATE TABLE；
+7. templates/ 下不出现真实 SHA-256（64 位十六进制），模板只放 <sha256> 占位符；
+8. 执行器用 schema 白名单 + psycopg sql.Identifier，不用字符串拼 search_path。
 
 设置 PG16_URL 时额外执行一次真实查询，断言 total=135 / enterprises=4；
 没有数据库也能跑，末行固定打印 RESULT: PASS checks=N。
@@ -21,6 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 TEMPLATE = ROOT / "sql" / "impact_assessment.sql"
 EXECUTOR = ROOT / "scripts" / "run_impact_assessment.py"
+SCHEMA_FILE = ROOT / "sql" / "schema.sql"
+TEMPLATES = ROOT / "templates"
 REQUIRED = ["scope", "per_table", "summary", "orgs", "sources", "deleted_in_scope"]
 
 
@@ -66,6 +71,21 @@ def main() -> int:
     check("no_record_ids_array", "record_ids" not in sql, "array column removed from template")
     check("orgs_string_agg", "string_agg(DISTINCT c.table_name" in sections.get("orgs", ""),
           "orgs rolls table names up with string_agg")
+
+    schema_sql = SCHEMA_FILE.read_text(encoding="utf-8")
+    created = set(re.findall(r"CREATE TABLE \{s\}\.([a-z_][a-z0-9_]*)", schema_sql))
+    referenced = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_]*)", sql)) - {"ir_scope", "counted"}
+    missing = sorted(referenced - created)
+    check("ddl_completeness", not missing and created, f"tables={len(created)} refs={len(referenced)} missing={missing}")
+
+    hash_files = [path for path in TEMPLATES.rglob("*") if path.is_file()]
+    hardcoded = [path.name for path in hash_files if re.search(r"\b[0-9a-f]{64}\b", path.read_text(encoding="utf-8"))]
+    check("no_hardcoded_hash", not hardcoded, f"files={len(hash_files)} hits={hardcoded}")
+
+    check("schema_identifier_guard",
+          "validate_schema(schema)" in executor and "sql.Identifier(schema)" in executor
+          and 'search_path TO "{schema}"' not in executor,
+          "whitelist + Identifier, no f-string search_path")
 
     if os.environ.get("PG16_URL"):
         try:

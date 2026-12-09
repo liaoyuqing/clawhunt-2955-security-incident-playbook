@@ -29,12 +29,17 @@
 | 9 | 新令牌再次访问 | 200 | PASS status=200 |
 
 完整原文：`evidence/jwt-drill.log`，末行 `RESULT: PASS`。
+离线复现（不装 FastAPI、不连数据库、无网络）见 `scripts/jwt_rotation_offline.py`：
+旧 key 签发 → 轮换（新 kid active / 旧 kid verify_only / 宽限 600 秒）→ 宽限内 200 →
+停用旧 kid → 旧令牌 401 `token_signing_key_retired` → 新令牌 200 → 篡改令牌 401。
+原文：`evidence/jwt-rotation-offline.log`，末行 `RESULT: PASS checks=7`。
 
 ## 4. 复现方法
 
 ```bash
 python scripts/jwt_rotation_drill.py --log-out evidence/jwt-drill.log
 echo $?    # 期望 0
+python scripts/jwt_rotation_offline.py   # 纯标准库版，同上两条结论
 python -m pytest -q tests/test_ac5_jwt_rotation.py
 ```
 
